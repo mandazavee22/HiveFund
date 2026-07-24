@@ -1,0 +1,398 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum UserRole {
+  MEMBER
+  GROUP_ADMIN
+  PLATFORM_ADMIN
+}
+
+enum UserStatus {
+  ACTIVE
+  SUSPENDED
+  INACTIVE
+}
+
+model User {
+  id                String          @id @default(uuid())
+  phone             String          @unique
+  email             String?         @unique
+  password          String
+  firstName         String
+  lastName          String
+  nationalId        String?
+  role              UserRole        @default(MEMBER)
+  status            UserStatus      @default(ACTIVE)
+  profileImage      String?
+  isVerified        Boolean         @default(false)
+  verifiedAt        DateTime?
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+  lastLoginAt       DateTime?
+
+  groupMemberships  GroupMember[]
+  groupsCreated     Group[]         @relation("GroupCreator")
+  contributions     Contribution[]
+  claims            Claim[]
+  withdrawals       Withdrawal[]
+
+  @@index([phone])
+  @@index([email])
+  @@map("users")
+}
+
+model RefreshToken {
+  id          String   @id @default(uuid())
+  token       String   @unique
+  userId      String
+  expiresAt   DateTime
+  createdAt   DateTime @default(now())
+
+  @@index([userId])
+  @@index([token])
+  @@map("refresh_tokens")
+}
+
+enum GroupStatus {
+  ACTIVE
+  SUSPENDED
+  CLOSED
+}
+
+model Group {
+  id                  String        @id @default(uuid())
+  name                String
+  description         String?
+  monthlyContribution Decimal       @db.Decimal(10, 2)
+  minimumMembers      Int           @default(5)
+  maximumMembers      Int           @default(50)
+  contributionDay     Int           @default(1)
+  creatorId           String
+  creator             User          @relation("GroupCreator", fields: [creatorId], references: [id])
+  status              GroupStatus   @default(ACTIVE)
+  createdAt           DateTime      @default(now())
+  updatedAt           DateTime      @updatedAt
+
+  members             GroupMember[]
+  pool                Pool?
+  contributions       Contribution[]
+  investments         Investment[]
+  claims              Claim[]
+  withdrawals         Withdrawal[]
+
+  @@index([creatorId])
+  @@index([status])
+  @@map("groups")
+}
+
+enum MemberRole {
+  ADMIN
+  MEMBER
+}
+
+enum MemberStatus {
+  ACTIVE
+  PENDING
+  LEFT
+  REMOVED
+}
+
+model GroupMember {
+  id          String        @id @default(uuid())
+  groupId     String
+  userId      String
+  role        MemberRole    @default(MEMBER)
+  status      MemberStatus  @default(PENDING)
+  invitedBy   String?
+  acceptedAt  DateTime?
+  joinedAt    DateTime      @default(now())
+  leftAt      DateTime?
+
+  group       Group         @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  user        User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([groupId, userId])
+  @@index([groupId])
+  @@index([userId])
+  @@map("group_members")
+}
+
+enum PoolStatus {
+  ACTIVE
+  SUSPENDED
+  CLOSED
+}
+
+model Pool {
+  id                String      @id @default(uuid())
+  groupId           String      @unique
+  totalBalance      Decimal     @default(0) @db.Decimal(12, 2)
+  availableBalance  Decimal     @default(0) @db.Decimal(12, 2)
+  investedAmount    Decimal     @default(0) @db.Decimal(12, 2)
+  reservedForClaims Decimal     @default(0) @db.Decimal(12, 2)
+  blockchainAddress String?     @unique
+  status            PoolStatus  @default(ACTIVE)
+  createdAt         DateTime    @default(now())
+  updatedAt         DateTime    @updatedAt
+
+  group             Group       @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  transactions      PoolTransaction[]
+
+  @@index([groupId])
+  @@map("pools")
+}
+
+enum ContributionStatus {
+  PENDING
+  CONFIRMED
+  FAILED
+}
+
+model Contribution {
+  id                String              @id @default(uuid())
+  groupId           String
+  userId            String
+  amount            Decimal             @db.Decimal(10, 2)
+  month             Int
+  year              Int
+  paymentMethod     String?
+  paymentReference  String?
+  status            ContributionStatus  @default(PENDING)
+  confirmedAt       DateTime?
+  createdAt         DateTime            @default(now())
+  updatedAt         DateTime            @updatedAt
+
+  group             Group               @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  user              User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([groupId, userId, month, year])
+  @@index([groupId])
+  @@index([userId])
+  @@index([status])
+  @@map("contributions")
+}
+
+enum TransactionType {
+  CONTRIBUTION
+  INVESTMENT
+  INVESTMENT_RETURN
+  CLAIM_DISBURSEMENT
+  WITHDRAWAL
+  FEE
+}
+
+model PoolTransaction {
+  id                  String          @id @default(uuid())
+  poolId              String
+  type                TransactionType
+  amount              Decimal         @db.Decimal(12, 2)
+  balanceBefore       Decimal         @db.Decimal(12, 2)
+  balanceAfter        Decimal         @db.Decimal(12, 2)
+  description         String
+  referenceId         String?
+  referenceType       String?
+  blockchainTxHash    String?         @unique
+  createdAt           DateTime        @default(now())
+
+  pool                Pool            @relation(fields: [poolId], references: [id], onDelete: Cascade)
+
+  @@index([poolId])
+  @@index([type])
+  @@index([createdAt])
+  @@map("pool_transactions")
+}
+
+enum BusinessSector {
+  HARDWARE
+  RETAIL
+  SUPERMARKET
+  AGRO_DEALER
+  PHARMACY
+  RESTAURANT
+  SALON
+  OTHER
+}
+
+enum BusinessStatus {
+  PENDING_VERIFICATION
+  VERIFIED
+  ACTIVE
+  SUSPENDED
+  BLACKLISTED
+}
+
+model Business {
+  id                  String          @id @default(uuid())
+  name                String
+  description         String
+  sector              BusinessSector
+  location            String
+  address             String?
+  ownerName           String
+  ownerPhone          String
+  ownerEmail          String?
+  capitalNeeded       Decimal         @db.Decimal(10, 2)
+  repaymentPeriodDays Int
+  interestRate        Decimal         @db.Decimal(5, 4)
+  riskScore           Decimal?        @db.Decimal(3, 2)
+  riskFactors         Json?
+  status              BusinessStatus  @default(PENDING_VERIFICATION)
+  verifiedBy          String?
+  verifiedAt          DateTime?
+  registrationDoc     String?
+  idDocument          String?
+  proofOfAddress      String?
+  businessAge         Int?
+  previousLoans       Int             @default(0)
+  successfulRepayments Int            @default(0)
+  createdAt           DateTime        @default(now())
+  updatedAt           DateTime        @updatedAt
+
+  investments         Investment[]
+
+  @@index([sector])
+  @@index([status])
+  @@index([riskScore])
+  @@map("businesses")
+}
+
+enum InvestmentStatus {
+  PENDING
+  ACTIVE
+  COMPLETED
+  DEFAULTED
+  CANCELLED
+}
+
+model Investment {
+  id                    String            @id @default(uuid())
+  groupId               String
+  businessId            String
+  amount                Decimal           @db.Decimal(10, 2)
+  expectedReturn        Decimal           @db.Decimal(10, 2)
+  actualReturn          Decimal?          @db.Decimal(10, 2)
+  startDate             DateTime          @default(now())
+  expectedReturnDate    DateTime
+  actualReturnDate      DateTime?
+  status                InvestmentStatus  @default(PENDING)
+  blockchainTxHash      String?           @unique
+  profitDistributed     Boolean           @default(false)
+  distributedAt         DateTime?
+  createdAt             DateTime          @default(now())
+  updatedAt             DateTime          @updatedAt
+
+  group                 Group             @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  business              Business          @relation(fields: [businessId], references: [id])
+  returns               InvestmentReturn[]
+  profitDistributions   ProfitDistribution[]
+
+  @@index([groupId])
+  @@index([businessId])
+  @@index([status])
+  @@map("investments")
+}
+
+model InvestmentReturn {
+  id              String      @id @default(uuid())
+  investmentId    String
+  amount          Decimal     @db.Decimal(10, 2)
+  returnDate      DateTime    @default(now())
+  notes           String?
+  receiptUrl      String?
+
+  investment      Investment  @relation(fields: [investmentId], references: [id], onDelete: Cascade)
+
+  @@index([investmentId])
+  @@map("investment_returns")
+}
+
+model ProfitDistribution {
+  id              String      @id @default(uuid())
+  investmentId    String
+  userId          String
+  amount          Decimal     @db.Decimal(10, 2)
+  percentage      Decimal     @db.Decimal(5, 4)
+  distributedAt   DateTime    @default(now())
+
+  investment      Investment  @relation(fields: [investmentId], references: [id], onDelete: Cascade)
+
+  @@index([investmentId])
+  @@index([userId])
+  @@map("profit_distributions")
+}
+
+enum ClaimStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  DISBURSED
+}
+
+enum ClaimType {
+  HEALTH
+  EMERGENCY
+  FUNERAL
+  OTHER
+}
+
+model Claim {
+  id              String      @id @default(uuid())
+  groupId         String
+  userId          String
+  type            ClaimType
+  amount          Decimal     @db.Decimal(10, 2)
+  description     String
+  receiptUrl      String?
+  additionalDocs  String[]    @default([])
+  status          ClaimStatus @default(PENDING)
+  reviewedBy      String?
+  reviewedAt      DateTime?
+  rejectionReason String?
+  disbursedAt     DateTime?
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+
+  group           Group       @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  user            User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([groupId])
+  @@index([userId])
+  @@index([status])
+  @@map("claims")
+}
+
+enum WithdrawalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  COMPLETED
+}
+
+model Withdrawal {
+  id                String            @id @default(uuid())
+  groupId           String
+  userId            String
+  totalContributed  Decimal           @db.Decimal(10, 2)
+  withdrawableAmount Decimal          @db.Decimal(10, 2)
+  requestedAmount   Decimal           @db.Decimal(10, 2)
+  status            WithdrawalStatus  @default(PENDING)
+  reviewedBy        String?
+  reviewedAt        DateTime?
+  rejectionReason   String?
+  processedAt       DateTime?
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+
+  group             Group             @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  user              User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([groupId])
+  @@index([userId])
+  @@index([status])
+  @@map("withdrawals")
+}
