@@ -11,14 +11,6 @@ Traditional mukando groups rely on cash and manual record-keeping, which creates
 - Digital record of group finances (replacing cash-based tracking)
 - Built for group/team financial coordination at scale
 
-## Tech Stack
-- **Language:** [confirm]
-- **Frameworks/Libraries:** [confirm]
-- **Other tools:** Git
-
-## How It Works
-[Brief description of the app flow — e.g. "Members register into a group, contribute on a schedule, and the app automatically calculates payout order and amounts, with a shared ledger visible to all members."]
-
 ## Results
 Placed 3rd overall (out of all teams) at the Econet E-novate Hackathon 2025, representing Midlands State University as part of a 5-person team.
 
